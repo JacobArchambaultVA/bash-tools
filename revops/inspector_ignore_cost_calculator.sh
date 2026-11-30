@@ -16,7 +16,7 @@ minutes_per_change="${1:-15}"
 annual_salary="${2:-125000}"
 actors_per_change=3
 
-require_numbers "Usage: $0 [minutes_per_change] [annual_salary]" "$minutes_per_change" "$annual_salary"
+require_numbers minutes_per_change annual_salary
 require_dir "$base_dir"
 
 cd "$base_dir"

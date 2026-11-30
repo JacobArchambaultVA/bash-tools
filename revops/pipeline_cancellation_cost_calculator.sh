@@ -26,9 +26,8 @@ excluded_workflows=(delete_failed_workflow_runs.yml markdown-linter.yml python-l
 # Common templates whose own concurrency block cancels runs in every repo that calls them.
 inherited_templates=(codeql-template.yml deploy-dev-template.yml)
 common_repo="ped-services-common"
-usage="Usage: $0 [minutes_per_pr] [annual_salary]"
 
-require_numbers "$usage" "$minutes_per_pr" "$annual_salary"
+require_numbers minutes_per_pr annual_salary
 require_dir "$base_dir"
 
 pathspec=(.github/workflows)
