@@ -2,6 +2,7 @@
 # Counts commits that modified any .inspector-ignore file in each ped-services* repo
 # under ~/source/repos (all branches, merges included) and estimates a cost floor for that effort.
 # Defaults to 15 minutes per change at a $125k annual salary (2080 work hours/year).
+# Each change involves 3 actors (committer, dev lead review, CM lead review), so cost is tripled.
 # Run `git fetch --all` in each repo first so remote branches are included.
 #
 # Usage: inspector_ignore_cost_calculator.sh [minutes_per_change] [annual_salary]
@@ -12,6 +13,7 @@ base_dir="$HOME/source/repos"
 minutes_per_change="${1:-15}"
 annual_salary="${2:-125000}"
 hours_per_year=2080
+actors_per_change=3
 
 for value in "$minutes_per_change" "$annual_salary"; do
   if [[ ! "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
@@ -35,9 +37,10 @@ for repo in ped-services*/; do
   count=$(git --no-pager -C "$repo" log --all --full-history --format=%H -- ':(glob)**/.inspector-ignore' | wc -l)
   printf '%s\t%d\n' "$repo" "$count"
 done | awk -F '\t' \
-  -v mins="$minutes_per_change" -v salary="$annual_salary" -v hours="$hours_per_year" '
+  -v mins="$minutes_per_change" -v salary="$annual_salary" -v hours="$hours_per_year" \
+  -v actors="$actors_per_change" '
 BEGIN {
-  rate = salary / hours * mins / 60
+  rate = salary / hours * mins / 60 * actors
   fmt = "%-45s  %12s  %12s\n"
   printf fmt, "repo", "change count", "cost floor"
   printf fmt, "----", "------------", "----------"
