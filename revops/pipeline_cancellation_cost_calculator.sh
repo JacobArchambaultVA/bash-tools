@@ -20,7 +20,7 @@ set -euo pipefail
 
 base_dir="$HOME/source/repos"
 minutes_per_pr="${1:-15}"
-annual_salary="${2:-100000}"
+annual_salary="${2:-125000}"
 since_override="${3:-}"
 hours_per_year=2080
 excluded_workflows=(delete_failed_workflow_runs.yml markdown-linter.yml python-lint.yml)

@@ -10,7 +10,7 @@ set -euo pipefail
 
 base_dir="$HOME/source/repos"
 minutes_per_change="${1:-15}"
-annual_salary="${2:-100000}"
+annual_salary="${2:-125000}"
 hours_per_year=2080
 
 for value in "$minutes_per_change" "$annual_salary"; do
