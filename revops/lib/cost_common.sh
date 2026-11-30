@@ -14,15 +14,6 @@ require_numbers() {
   done
 }
 
-# require_date <usage> <value> - exits unless value is empty or YYYY-MM-DD.
-require_date() {
-  if [[ -n "$2" && ! "$2" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-    echo "$1" >&2
-    echo "Error: '$2' is not a valid date (YYYY-MM-DD)" >&2
-    exit 1
-  fi
-}
-
 require_dir() {
   if [[ ! -d "$1" ]]; then
     echo "Error: base directory not found: $1" >&2

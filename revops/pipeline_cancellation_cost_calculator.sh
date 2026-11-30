@@ -9,12 +9,11 @@
 # non-required ones in excluded_workflows, and the date it began calling a common template listed in
 # inherited_templates whose own concurrency block cancels runs, for repos that call it (the template's
 # merge date to common's default branch; open PRs inherit it by syncing, so repo adoption date is ignored).
-# Repos with neither are listed with 0 PRs. Pass since_date to use
-# one fixed date for every repo instead. Run `git fetch` in each repo first so history is current.
+# Repos with neither are listed with 0 PRs. Run `git fetch` in each repo first so history is current.
 # The GitHub owner/repo is taken from each clone's origin remote; requires `gh` authenticated
 # against that host.
 #
-# Usage: pipeline_cancellation_cost_calculator.sh [minutes_per_pr] [annual_salary] [since_date YYYY-MM-DD]
+# Usage: pipeline_cancellation_cost_calculator.sh [minutes_per_pr] [annual_salary]
 
 set -euo pipefail
 
@@ -23,15 +22,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/cost_common.sh"
 base_dir="$HOME/source/repos"
 minutes_per_pr="${1:-15}"
 annual_salary="${2:-125000}"
-since_override="${3:-}"
 excluded_workflows=(delete_failed_workflow_runs.yml markdown-linter.yml python-lint.yml)
 # Common templates whose own concurrency block cancels runs in every repo that calls them.
 inherited_templates=(codeql-template.yml deploy-dev-template.yml)
 common_repo="ped-services-common"
-usage="Usage: $0 [minutes_per_pr] [annual_salary] [since_date YYYY-MM-DD]"
+usage="Usage: $0 [minutes_per_pr] [annual_salary]"
 
 require_numbers "$usage" "$minutes_per_pr" "$annual_salary"
-require_date "$usage" "$since_override"
 require_dir "$base_dir"
 
 pathspec=(.github/workflows)
@@ -43,7 +40,7 @@ cd "$base_dir"
 
 # Date each template merged cancel-in-progress to the common repo's default branch.
 declare -A template_dates=()
-if [[ -z "$since_override" && -d "$common_repo" ]]; then
+if [[ -d "$common_repo" ]]; then
   common_ref=$(git -C "$common_repo" rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo HEAD)
   for template in "${inherited_templates[@]}"; do
     template_dates[$template]=$(git --no-pager -C "$common_repo" log --first-parent --reverse --format=%cs \
@@ -58,26 +55,23 @@ for repo in ped-services*/; do
   slug=$(sed -E 's#^.*[:/]([^/]+/[^/]+)$#\1#; s#\.git$##' <<< "$url")
   [[ "$slug" == *.wiki ]] && continue
 
-  since="$since_override"
-  if [[ -z "$since" ]]; then
-    ref=$(git -C "$repo" rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo HEAD)
-    since=$(git --no-pager -C "$repo" log --first-parent --reverse --format=%cs \
-      -G'cancel-in-progress' "$ref" -- "${pathspec[@]}" | head -n 1)
+  ref=$(git -C "$repo" rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo HEAD)
+  since=$(git --no-pager -C "$repo" log --first-parent --reverse --format=%cs \
+    -G'cancel-in-progress' "$ref" -- "${pathspec[@]}" | head -n 1)
 
-    # Cancellation inherited from a shared template starts on the template's merge date for any repo
-    # that calls it: open PRs pick it up by syncing the default branch, before the repo adopts it.
-    # The earliest date across all sources wins.
-    for template in "${inherited_templates[@]}"; do
-      inherited="${template_dates[$template]:-}"
-      [[ -z "$inherited" ]] && continue
-      uses_template=$(git --no-pager -C "$repo" log --first-parent --format=%h -1 \
-        -G"$template" "$ref" -- .github/workflows)
-      [[ -z "$uses_template" ]] && continue
-      if [[ -z "$since" || "$inherited" < "$since" ]]; then
-        since="$inherited"
-      fi
-    done
-  fi
+  # Cancellation inherited from a shared template starts on the template's merge date for any repo
+  # that calls it: open PRs pick it up by syncing the default branch, before the repo adopts it.
+  # The earliest date across all sources wins.
+  for template in "${inherited_templates[@]}"; do
+    inherited="${template_dates[$template]:-}"
+    [[ -z "$inherited" ]] && continue
+    uses_template=$(git --no-pager -C "$repo" log --first-parent --format=%h -1 \
+      -G"$template" "$ref" -- .github/workflows)
+    [[ -z "$uses_template" ]] && continue
+    if [[ -z "$since" || "$inherited" < "$since" ]]; then
+      since="$inherited"
+    fi
+  done
 
   if [[ -z "$since" ]]; then
     printf '%s\t-\t0\n' "$repo"
