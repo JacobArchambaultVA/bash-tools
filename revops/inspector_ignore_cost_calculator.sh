@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Counts commits that modified any .inspector-ignore file in each ped-services* repo
 # under ~/source/repos (all branches, merges included) and estimates a cost floor for that effort.
-# Defaults to 15 minutes per change at a $100k annual salary (2080 work hours/year).
+# Defaults to 15 minutes per change at a $125k annual salary (2080 work hours/year).
 # Run `git fetch --all` in each repo first so remote branches are included.
 #
 # Usage: inspector_ignore_cost_calculator.sh [minutes_per_change] [annual_salary]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Counts PRs created in each ped-services* repo cloned under ~/source/repos since cancel-in-progress
 # concurrency reached that repo's required checks, and estimates the cost of manually re-running
-# checks cancelled by duplicate pipeline triggers. Defaults to 15 minutes per PR at a $100k annual
+# checks cancelled by duplicate pipeline triggers. Defaults to 15 minutes per PR at a $125k annual
 # salary (2080 work hours/year).
 #
 # Each repo's start date is the earliest of: the first commit on its default branch (origin/HEAD,
