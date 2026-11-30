@@ -18,35 +18,21 @@
 
 set -euo pipefail
 
+source "$(dirname "${BASH_SOURCE[0]}")/lib/cost_common.sh"
+
 base_dir="$HOME/source/repos"
 minutes_per_pr="${1:-15}"
 annual_salary="${2:-125000}"
 since_override="${3:-}"
-hours_per_year=2080
 excluded_workflows=(delete_failed_workflow_runs.yml markdown-linter.yml python-lint.yml)
 # Common templates whose own concurrency block cancels runs in every repo that calls them.
 inherited_templates=(codeql-template.yml deploy-dev-template.yml)
 common_repo="ped-services-common"
 usage="Usage: $0 [minutes_per_pr] [annual_salary] [since_date YYYY-MM-DD]"
 
-for value in "$minutes_per_pr" "$annual_salary"; do
-  if [[ ! "$value" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-    echo "$usage" >&2
-    echo "Error: '$value' is not a valid number" >&2
-    exit 1
-  fi
-done
-
-if [[ -n "$since_override" && ! "$since_override" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-  echo "$usage" >&2
-  echo "Error: '$since_override' is not a valid date (YYYY-MM-DD)" >&2
-  exit 1
-fi
-
-if [[ ! -d "$base_dir" ]]; then
-  echo "Error: base directory not found: $base_dir" >&2
-  exit 1
-fi
+require_numbers "$usage" "$minutes_per_pr" "$annual_salary"
+require_date "$usage" "$since_override"
+require_dir "$base_dir"
 
 pathspec=(.github/workflows)
 for workflow in "${excluded_workflows[@]}"; do
@@ -105,19 +91,4 @@ for repo in ped-services*/; do
   printf '%s\t%s\t%d\n' "$repo" "$since" "$count"
   # The search API allows 30 requests/minute.
   sleep 2
-done | awk -F '\t' \
-  -v mins="$minutes_per_pr" -v salary="$annual_salary" -v hours="$hours_per_year" '
-BEGIN {
-  rate = salary / hours * mins / 60
-  fmt = "%-45s  %10s  %10s  %12s\n"
-  printf fmt, "repo", "since", "pr count", "cost"
-  printf fmt, "----", "-----", "--------", "----"
-}
-{
-  printf "%-45s  %10s  %10d  %12s\n", $1, $2, $3, sprintf("$%.2f", $3 * rate)
-  total += $3
-}
-END {
-  printf fmt, "----", "-----", "--------", "----"
-  printf "%-45s  %10s  %10d  %12s\n", "TOTAL", "", total, sprintf("$%.2f", total * rate)
-}'
+done | print_cost_table "pr count" "cost" "$minutes_per_pr" "$annual_salary" 1 1
