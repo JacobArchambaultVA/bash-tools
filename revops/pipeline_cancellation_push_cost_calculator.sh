@@ -28,16 +28,5 @@ require_dir "$base_dir"
 cd "$base_dir"
 load_template_dates
 
-for repo in ped-services*/; do
-  repo="${repo%/}"
-  slug=$(repo_slug "$repo") || continue
-  [[ -z "$slug" ]] && continue
-
-  since=$(repo_since "$repo")
-  if [[ -z "$since" ]]; then
-    printf '%s\t-\t0\n' "$repo"
-    continue
-  fi
-
-  printf '%s\t%s\t%d\n' "$repo" "$since" "$(metric_push_count "$slug" "$since")"
-done | print_cost_table "push count" "cost" "$minutes_per_push" "$annual_salary" 1 1
+rows=$(run_metric_for_repos metric_push_count "$max_parallel_repos")
+print_cost_table "push count" "cost" "$minutes_per_push" "$annual_salary" 1 1 <<< "$rows"

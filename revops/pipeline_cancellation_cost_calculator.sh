@@ -31,16 +31,6 @@ require_dir "$base_dir"
 cd "$base_dir"
 load_template_dates
 
-for repo in ped-services*/; do
-  repo="${repo%/}"
-  slug=$(repo_slug "$repo") || continue
-  [[ -z "$slug" ]] && continue
-
-  since=$(repo_since "$repo")
-  if [[ -z "$since" ]]; then
-    printf '%s\t-\t0\n' "$repo"
-    continue
-  fi
-
-  printf '%s\t%s\t%d\n' "$repo" "$since" "$(metric_pr_count "$slug" "$since")"
-done | print_cost_table "pr count" "cost" "$minutes_per_pr" "$annual_salary" 1 1
+# One repo at a time: the search API allows 30 requests/minute.
+rows=$(run_metric_for_repos metric_pr_count 1)
+print_cost_table "pr count" "cost" "$minutes_per_pr" "$annual_salary" 1 1 <<< "$rows"
