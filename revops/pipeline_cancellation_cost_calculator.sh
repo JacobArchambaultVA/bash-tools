@@ -17,71 +17,30 @@
 
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib/cost_common.sh"
+lib_dir="$(dirname "${BASH_SOURCE[0]}")/lib"
+source "$lib_dir/cost_common.sh"
+source "$lib_dir/cancellation_common.sh"
 
 base_dir="$HOME/source/repos"
 minutes_per_pr="${1:-15}"
 annual_salary="${2:-125000}"
-excluded_workflows=(delete_failed_workflow_runs.yml markdown-linter.yml python-lint.yml)
-# Common templates whose own concurrency block cancels runs in every repo that calls them.
-inherited_templates=(codeql-template.yml deploy-dev-template.yml)
-common_repo="ped-services-common"
 
 require_numbers minutes_per_pr annual_salary
 require_dir "$base_dir"
 
-pathspec=(.github/workflows)
-for workflow in "${excluded_workflows[@]}"; do
-  pathspec+=(":(exclude).github/workflows/$workflow")
-done
-
 cd "$base_dir"
-
-# Date each template merged cancel-in-progress to the common repo's default branch.
-declare -A template_dates=()
-if [[ -d "$common_repo" ]]; then
-  common_ref=$(git -C "$common_repo" rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo HEAD)
-  for template in "${inherited_templates[@]}"; do
-    template_dates[$template]=$(git --no-pager -C "$common_repo" log --first-parent --reverse --format=%cs \
-      -G'cancel-in-progress' "$common_ref" -- ".github/workflows/$template" | head -n 1)
-  done
-fi
+load_template_dates
 
 for repo in ped-services*/; do
   repo="${repo%/}"
-  url=$(git -C "$repo" remote get-url origin 2>/dev/null) || continue
-  # Turns https://host/owner/name.git or git@host:owner/name.git into owner/name.
-  slug=$(sed -E 's#^.*[:/]([^/]+/[^/]+)$#\1#; s#\.git$##' <<< "$url")
-  [[ "$slug" == *.wiki ]] && continue
+  slug=$(repo_slug "$repo") || continue
+  [[ -z "$slug" ]] && continue
 
-  ref=$(git -C "$repo" rev-parse --abbrev-ref origin/HEAD 2>/dev/null || echo HEAD)
-  since=$(git --no-pager -C "$repo" log --first-parent --reverse --format=%cs \
-    -G'cancel-in-progress' "$ref" -- "${pathspec[@]}" | head -n 1)
-
-  # Cancellation inherited from a shared template starts on the template's merge date for any repo
-  # that calls it: open PRs pick it up by syncing the default branch, before the repo adopts it.
-  # The earliest date across all sources wins.
-  for template in "${inherited_templates[@]}"; do
-    inherited="${template_dates[$template]:-}"
-    [[ -z "$inherited" ]] && continue
-    uses_template=$(git --no-pager -C "$repo" log --first-parent --format=%h -1 \
-      -G"$template" "$ref" -- .github/workflows)
-    [[ -z "$uses_template" ]] && continue
-    if [[ -z "$since" || "$inherited" < "$since" ]]; then
-      since="$inherited"
-    fi
-  done
-
+  since=$(repo_since "$repo")
   if [[ -z "$since" ]]; then
     printf '%s\t-\t0\n' "$repo"
     continue
   fi
 
-  if ! count=$(gh api -X GET search/issues -f q="repo:${slug} is:pr created:>=${since}" --jq '.total_count'); then
-    echo "Error: failed to query PRs for $slug" >&2
-    exit 1
-  fi
-  printf '%s\t%s\t%d\n' "$repo" "$since" "$count"
-  # The search API allows 30 requests/minute.
-  sleep 2
+  printf '%s\t%s\t%d\n' "$repo" "$since" "$(metric_pr_count "$slug" "$since")"
 done | print_cost_table "pr count" "cost" "$minutes_per_pr" "$annual_salary" 1 1
