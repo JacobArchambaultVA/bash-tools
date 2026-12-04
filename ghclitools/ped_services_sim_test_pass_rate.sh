@@ -18,13 +18,17 @@ fi
 
 printf "%-45s %6s %7s %s\n" "REPO" "RUNS" "PASSED" "PASS_RATE"
 
+# Read the repo list up front: commands inside a `while read` pipe can swallow the rest of the list from stdin.
+# Uses search rather than `gh repo list`, which is capped at 1000 repos and the org has more than that.
+mapfile -t repos < <(gh search repos "$prefix" --owner "$org" --match name --archived=false --limit 1000 \
+  --json name --jq '.[].name' | grep "^${prefix}" | tr -d '\r' || true)
+echo "Found ${#repos[@]} repos matching '${prefix}*' in ${org}" >&2
+
 # Rows are tab-separated: rate (-1 = no rate), total, passed, repo. Sorted by rate then total, descending.
-gh repo list "$org" --limit 1000 --no-archived --json name --jq '.[].name' |
-  grep "^${prefix}" |
-  while read -r repo; do
+for repo in "${repos[@]}"; do
     # One conclusion per line (empty for in-progress runs); gh's built-in --jq avoids needing jq installed.
     if ! conclusions=$(gh run list -R "${org}/${repo}" -w "$workflow" --created ">=${since}" \
-      --limit 1000 --json conclusion --jq '.[] | .conclusion // "none"' 2>/dev/null); then
+      --limit 1000 --json conclusion --jq '.[] | .conclusion // "none"' 2>/dev/null </dev/null); then
       printf -- "-2\t0\t0\t%s\n" "$repo"
       continue
     fi
@@ -39,7 +43,7 @@ gh repo list "$org" --limit 1000 --no-archived --json name --jq '.[].name' |
     fi
     printf "%s\t%d\t%d\t%s\n" "$rate" "$total" "$passed" "$repo"
     sleep 1
-  done |
+done |
   sort -t$'\t' -k1,1nr -k2,2nr |
   awk -F'\t' '{
     if ($1 == -2) printf "%-45s %6s\n", $4, "n/a"
